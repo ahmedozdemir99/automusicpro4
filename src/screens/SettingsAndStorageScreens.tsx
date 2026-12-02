@@ -102,6 +102,33 @@ export const DownloadsScreen: React.FC = () => {
           for (let i=0;i<localStorage.length;i++) { const k=localStorage.key(i); if(k && k.startsWith('amp_')) data[k]=localStorage.getItem(k) || ''; }
           saveFile(new Blob([JSON.stringify({version:1,data})], {type:'application/json'}), 'AutoMusicPro-yedek.json');
         }}>Çalma listeleri ve ayarları yedekle (JSON)</button>
+        <label className="block text-sm text-[#D4AF37]">
+          Çalma listeleri ve ayarları geri yükle (JSON)
+          <input className="block mt-2 text-xs" type="file" accept=".json,application/json" onChange={async e => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+              if (file.size > 10 * 1024 * 1024) throw new Error('Dosya çok büyük');
+              const backup = JSON.parse(await file.text());
+              if (backup.version !== 1 || !backup.data || typeof backup.data !== 'object') throw new Error('Geçersiz yedek');
+              const allowed = new Set(['amp_categories_v2','amp_fav_tracks_v1','amp_fav_artists_v1','amp_fav_surahs_v1','amp_fav_reciters_v1','amp_playlists_v1','amp_recent_v1','amp_resume_v1','amp_dl_settings_v1','amp_eq_settings_v1:dsp-v2','amp_reciter_v1','amp_catalog_tracks_v2']);
+              const entries = Object.entries(backup.data).filter(([k]) => allowed.has(k));
+              if (!entries.length) throw new Error('Kayıt yok');
+              for (const [,v] of entries) { if (typeof v !== 'string') throw new Error('Geçersiz kayıt'); JSON.parse(v); }
+              if (!window.confirm('Yedekteki ayarlar ve listeler mevcut kayıtların üzerine yazılacak. Devam edilsin mi?')) return;
+              const previous = entries.map(([k]) => [k, localStorage.getItem(k)] as const);
+              try { for (const [k,v] of entries) localStorage.setItem(k, v as string); }
+              catch (err) { for (const [k,v] of previous) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k,v); } throw err; }
+              window.location.reload();
+            } catch { setBackupMessage('Yedek geri yüklenemedi. Geçerli AutoMusicPro JSON dosyası seçin.'); }
+          }} />
+        </label>
+        <button type="button" className="block text-sm text-[#D4AF37]" onClick={async () => {
+          try {
+            const granted = await navigator.storage?.persist?.();
+            setBackupMessage(granted ? 'Kalıcı tarayıcı depolaması etkin. Chrome sıfırlaması yine verileri silebilir.' : 'Tarayıcı kalıcı depolama izni vermedi. Telefon yedeği kullanın.');
+          } catch { setBackupMessage('Kalıcı depolama izni alınamadı.'); }
+        }}>Kalıcı tarayıcı depolaması iste</button>
         {backupMessage && <p role="status" className="text-xs">{backupMessage}</p>}
       </section>
       {/* Active Downloads Progress */}
