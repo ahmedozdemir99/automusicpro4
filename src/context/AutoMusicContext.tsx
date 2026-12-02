@@ -536,6 +536,20 @@ export function AutoMusicProvider({ children }: { children: React.ReactNode }) {
   const downloadedIdsSet = useMemo(() => new Set(downloads.map((d) => d.contentId)), [downloads]);
   const isOfflineDownloaded = useCallback((contentId: string) => downloadedIdsSet.has(contentId), [downloadedIdsSet]);
 
+  // Explicit user-requested file export: Android Downloads survives browser site-data resets.
+  const exportAudioFile = (item: MediaItem, blob: Blob) => {
+    const ext = ({ FLAC: 'flac', AAC: 'm4a', WAV: 'wav', OGG: 'ogg', MP3: 'mp3' } as Record<string, string>)[item.format] || 'mp3';
+    const name = (item.artistName + ' - ' + item.title).replace(/[\\/:*?"<>|]/g, '_').slice(0, 160);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name + '.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
   // Smart One-Time Download Engine
   const triggerDownload = useCallback(
     async (rawItem: MediaItem, manual = false) => {
@@ -550,7 +564,13 @@ export function AutoMusicProvider({ children }: { children: React.ReactNode }) {
       if (downloadSettings.preventDuplicateDownload) {
         const exists = await hasOfflineAudio(item.contentId);
         if (exists) {
-          if (manual) showToast('Bu kayıt zaten çevrimdışı arşivinizde bulunuyor.');
+          if (manual) {
+            const blob = await getOfflineAudioBlob(item.contentId);
+            if (blob) {
+              exportAudioFile(item, blob);
+              showToast('Telefonunuza dosya indirme isteği gönderildi.');
+            }
+          }
           return;
         }
       }
@@ -631,6 +651,7 @@ export function AutoMusicProvider({ children }: { children: React.ReactNode }) {
           blob = await response.blob();
         }
 
+        if (manual) exportAudioFile(item, blob);
         await saveOfflineAudio(item, blob);
         await refreshStorageStats();
 
@@ -645,7 +666,7 @@ export function AutoMusicProvider({ children }: { children: React.ReactNode }) {
         }));
 
         if (manual) {
-          showToast(`"${item.title}" çevrimdışı arşive kaydedildi.`);
+          showToast(`"${item.title}" çevrimdışı arşive kaydedildi; telefon dosya indirme isteği gönderildi.`);
         }
 
         window.setTimeout(() => {
