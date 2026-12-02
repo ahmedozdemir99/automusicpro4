@@ -15,7 +15,7 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { TrackRow } from '../components/TrackRow';
 import { useAutoMusic } from '../context/AutoMusicContext';
 import { EQ_FREQUENCIES, EQ_PRESETS } from '../services/audioEngine';
-import { getOfflineAudioBlob, formatBytesGb } from '../services/offlineDb';
+import { getOfflineAudioBlob, saveOfflineAudio, hasOfflineAudio, formatBytesGb } from '../services/offlineDb';
 import { EqPresetId } from '../types/media';
 
 // ============================================================
@@ -170,6 +170,44 @@ export const DownloadsScreen: React.FC = () => {
           for (let i=0;i<localStorage.length;i++) { const k=localStorage.key(i); if(k && k.startsWith('amp_')) data[k]=localStorage.getItem(k) || ''; }
           saveFile(new Blob([JSON.stringify({version:1,data})], {type:'application/json'}), 'AutoMusicPro-yedek.json');
         }}>Çalma listeleri ve ayarları yedekle (JSON)</button>
+        <label className="block text-sm text-[#D4AF37]">
+          ZIP ses yedeklerini topluca geri yükle
+          <input className="block mt-2 text-xs" type="file" multiple accept=".zip,application/zip" onChange={async e => {
+            const files = Array.from(e.target.files || []);
+            if (!files.length || bulkBusy || zipBusy) return;
+            setBulkBusy(true);
+            let restored = 0, skipped = 0, failed = 0;
+            try {
+              const {default: JSZip} = await import('jszip');
+              for (const file of files) {
+                try {
+                  if (file.size > 256 * 1024 * 1024) throw new Error('ZIP too large');
+                  const zip = await JSZip.loadAsync(file);
+                  const manifestFile = zip.file('manifest.json');
+                  if (!manifestFile) throw new Error('Missing manifest');
+                  const entries = JSON.parse(await manifestFile.async('string'));
+                  if (!Array.isArray(entries) || entries.length > 20000) throw new Error('Invalid manifest');
+                  for (const entry of entries) {
+                    try {
+                      const item = entry.item;
+                      if (!item || typeof item.contentId !== 'string' || typeof item.title !== 'string' || typeof item.categoryId !== 'string' || !item.downloadAllowed || typeof entry.name !== 'string') throw new Error('Invalid item');
+                      if (await hasOfflineAudio(item.contentId)) { skipped++; continue; }
+                      const audio = zip.file(entry.name);
+                      if (!audio || !/\.(mp3|m4a|aac|flac|wav|ogg)$/i.test(entry.name)) throw new Error('Missing audio');
+                      const blob = await audio.async('blob');
+                      if (!blob.size) throw new Error('Empty audio');
+                      await saveOfflineAudio(item, blob);
+                      restored++;
+                    } catch { failed++; }
+                    setBackupMessage(restored + ' geri yüklendi, ' + skipped + ' zaten mevcut, ' + failed + ' hata');
+                  }
+                } catch { failed++; }
+              }
+              setBackupMessage('Geri yükleme: ' + restored + ' yeni, ' + skipped + ' mevcut, ' + failed + ' hata. Listeyi yenilemek için sayfayı yeniden açın.');
+            } catch { setBackupMessage('ZIP geri yükleme başlatılamadı.'); }
+            finally { setBulkBusy(false); }
+          }} />
+        </label>
         <label className="block text-sm text-[#D4AF37]">
           Çalma listeleri ve ayarları geri yükle (JSON)
           <input className="block mt-2 text-xs" type="file" accept=".json,application/json" onChange={async e => {
