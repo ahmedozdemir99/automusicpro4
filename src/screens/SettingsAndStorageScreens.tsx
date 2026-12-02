@@ -34,6 +34,35 @@ export const DownloadsScreen: React.FC = () => {
   } = useAutoMusic();
 
   const [backupMessage, setBackupMessage] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkBackup = async () => {
+    if (bulkBusy) return;
+    type Folder = { getFileHandle(name: string, options: {create: boolean}): Promise<{createWritable(): Promise<{write(blob: Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void>}>}> };
+    const picker = (window as unknown as {showDirectoryPicker?: (options: {mode: string}) => Promise<Folder>}).showDirectoryPicker;
+    if (!picker) { setBackupMessage('Bu tarayıcı klasöre toplu yazmayı desteklemiyor. Tek tek telefon yedeği kullanın.'); return; }
+    setBulkBusy(true);
+    let done = 0, failed = 0;
+    try {
+      const folder = await picker.call(window, {mode:'readwrite'});
+      for (const record of downloads) {
+        try {
+          const blob = await getOfflineAudioBlob(record.contentId);
+          if (!blob) throw new Error('missing');
+          const ext = ({MP3:'mp3', AAC:'m4a', FLAC:'flac', WAV:'wav', OGG:'ogg'} as Record<string,string>)[record.item.format] || 'mp3';
+          let hash = 2166136261;
+          for (const ch of record.contentId) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+          const name = (record.item.artistName + ' - ' + record.item.title).replace(/[\\/:*?"<>|]/g,'_').slice(0,120) + '-' + (hash >>> 0).toString(16) + '.' + ext;
+          const handle = await folder.getFileHandle(name, {create:true});
+          const writer = await handle.createWritable();
+          try { await writer.write(blob); await writer.close(); } catch (err) { await writer.abort().catch(() => {}); throw err; }
+          done++;
+        } catch { failed++; }
+        setBackupMessage(done + ' yedeklendi, ' + failed + ' başarısız / ' + downloads.length);
+      }
+      setBackupMessage('Yedekleme tamamlandı: ' + done + ' dosya, ' + failed + ' başarısız. Telefon klasörünü kontrol edin.');
+    } catch { setBackupMessage('Klasör seçilemedi veya yazma izni verilmedi.'); }
+    finally { setBulkBusy(false); }
+  };
   const [restoreCategory, setRestoreCategory] = useState('');
   const saveFile = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
@@ -87,6 +116,8 @@ export const DownloadsScreen: React.FC = () => {
       <section className="p-4 rounded-2xl bg-[#121216] border border-white/10 space-y-3">
         <h2 className="font-semibold">Telefon arşivi ve kurtarma</h2>
         <p className="text-xs text-[#9B978E]">Tarayıcı arşivi Chrome sıfırlamasında silinebilir. Her kaydın yanındaki indirme düğmesiyle gerçek ses dosyasını telefonunuza yedekleyin.</p>
+        <button type="button" disabled={bulkBusy || downloads.length === 0} onClick={() => void bulkBackup()} className="block rounded-lg bg-[#D4AF37] text-black px-4 py-2 text-sm disabled:opacity-40">{bulkBusy ? 'Yedekleniyor…' : 'Tüm sesleri telefon klasörüne yedekle'}</button>
+        <p className="text-xs text-[#9B978E]">Klasör erişimi destekleniyorsa dosyalar sırayla yazılır. Desteklenmiyorsa tekli indirme kullanılabilir. Yedekleme sırasında uygulamayı açık tutun.</p>
         <select className="bg-[#09090B] p-2 rounded-lg" value={restoreCategory} onChange={e => setRestoreCategory(e.target.value)}>
           <option value="">İçe aktarma kategorisi seçin</option>
           {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
