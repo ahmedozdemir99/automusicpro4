@@ -15,7 +15,7 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { TrackRow } from '../components/TrackRow';
 import { useAutoMusic } from '../context/AutoMusicContext';
 import { EQ_FREQUENCIES, EQ_PRESETS } from '../services/audioEngine';
-import { formatBytesGb } from '../services/offlineDb';
+import { getOfflineAudioBlob, formatBytesGb } from '../services/offlineDb';
 import { EqPresetId } from '../types/media';
 
 // ============================================================
@@ -28,9 +28,28 @@ export const DownloadsScreen: React.FC = () => {
     storageEstimate,
     playQueue,
     removeDownload,
+    importLocalAudioFiles,
+    categories,
     navigate,
   } = useAutoMusic();
 
+  const [backupMessage, setBackupMessage] = useState('');
+  const [restoreCategory, setRestoreCategory] = useState('');
+  const saveFile = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  const backupTrack = async (id: string) => {
+    const record = downloads.find(d => d.contentId === id);
+    const blob = await getOfflineAudioBlob(id);
+    if (!record || !blob) { setBackupMessage('Ses dosyası bulunamadı.'); return; }
+    const ext = ({ MP3: 'mp3', AAC: 'm4a', FLAC: 'flac', WAV: 'wav', OGG: 'ogg' } as Record<string,string>)[record.item.format] || 'mp3';
+    saveFile(blob, (record.item.artistName + ' - ' + record.item.title).replace(/[\\/:*?"<>|]/g, '_').slice(0,160) + '.' + ext);
+    setBackupMessage('Dosya indirme isteği gönderildi. İndirilenler klasörünü kontrol edin.');
+  };
   const activeList = Object.values(downloadProgressMap);
   const downloadedItems = downloads.map((d) => d.item);
 
@@ -65,6 +84,26 @@ export const DownloadsScreen: React.FC = () => {
         </div>
       </div>
 
+      <section className="p-4 rounded-2xl bg-[#121216] border border-white/10 space-y-3">
+        <h2 className="font-semibold">Telefon arşivi ve kurtarma</h2>
+        <p className="text-xs text-[#9B978E]">Tarayıcı arşivi Chrome sıfırlamasında silinebilir. Her kaydın yanındaki indirme düğmesiyle gerçek ses dosyasını telefonunuza yedekleyin.</p>
+        <select className="bg-[#09090B] p-2 rounded-lg" value={restoreCategory} onChange={e => setRestoreCategory(e.target.value)}>
+          <option value="">İçe aktarma kategorisi seçin</option>
+          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <input type="file" multiple accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.aac" disabled={!restoreCategory} onChange={async e => {
+          const files = e.target.files;
+          if (!files) return;
+          try { const n = await importLocalAudioFiles(files, restoreCategory); setBackupMessage(n + ' dosya içe aktarıldı.'); }
+          catch { setBackupMessage('İçe aktarma tamamlanamadı; boş alanı kontrol edin.'); }
+        }} />
+        <button type="button" className="block text-[#D4AF37] text-sm" onClick={() => {
+          const data: Record<string,string> = {};
+          for (let i=0;i<localStorage.length;i++) { const k=localStorage.key(i); if(k && k.startsWith('amp_')) data[k]=localStorage.getItem(k) || ''; }
+          saveFile(new Blob([JSON.stringify({version:1,data})], {type:'application/json'}), 'AutoMusicPro-yedek.json');
+        }}>Çalma listeleri ve ayarları yedekle (JSON)</button>
+        {backupMessage && <p role="status" className="text-xs">{backupMessage}</p>}
+      </section>
       {/* Active Downloads Progress */}
       {activeList.length > 0 && (
         <section className="p-4 rounded-2xl bg-[#161510] border border-[#D4AF37]/30 space-y-3">
@@ -109,6 +148,7 @@ export const DownloadsScreen: React.FC = () => {
                   <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-[#8C887F]">
                     {formatBytesGb(rec.sizeBytes)}
                   </span>
+                  <button type="button" title="Telefona yedekle" aria-label="Telefona yedekle" className="p-2 text-[#D4AF37]" onClick={() => void backupTrack(rec.contentId)}><Download className="w-4 h-4" /></button>
                   <button
                     type="button"
                     onClick={() => void removeDownload(rec.contentId)}
