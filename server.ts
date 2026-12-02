@@ -8,7 +8,7 @@ import { catalogDb } from './src/server/catalogDb.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 // Strict SSRF allowlist for verified open-licensed Quran and open audio CDNs (including CDN redirect targets)
 const EXACT_ALLOWED_AUDIO_HOSTS = new Set<string>([
@@ -397,7 +397,7 @@ async function startServer(): Promise<void> {
   });
 
   // Pre-warm SQLite category tracks gently in background so Spotify-style playlists are ready immediately
-  catalogDb.warmPopularCategoriesInBackground();
+
 
   // Vite dev middleware vs production dist (HMR disabled cleanly to eliminate proxy WebSocket errors)
   if (process.env.NODE_ENV !== 'production') {
@@ -420,6 +420,7 @@ async function startServer(): Promise<void> {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`AutoMusic Pro server running on http://0.0.0.0:${PORT}`);
+    setTimeout(() => { try { catalogDb.warmPopularCategoriesInBackground(); } catch (err) { console.error('Catalog warmup failed', err); } }, 1000);
   });
 }
 
