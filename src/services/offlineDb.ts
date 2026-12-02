@@ -93,19 +93,17 @@ export async function listOfflineRecords(): Promise<DownloadRecord[]> {
     tx.oncomplete = () => db.close();
     tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Arşiv işlemi iptal edildi.')); };
     const store = tx.objectStore(STORE_AUDIO);
-    const req = store.getAll();
+    const records: DownloadRecord[] = [];
+    const req = store.openCursor();
     req.onsuccess = () => {
-      const entries = (req.result as StoredAudioEntry[]) || [];
-      const records: DownloadRecord[] = entries
-        .map((e) => ({
-          contentId: e.contentId,
-          item: e.item,
-          sizeBytes: e.sizeBytes,
-          savedAt: e.savedAt,
-          mimeType: e.mimeType,
-        }))
-        .sort((a, b) => b.savedAt - a.savedAt);
-      resolve(records);
+      const cursor = req.result;
+      if (!cursor) {
+        resolve(records.sort((a,b) => b.savedAt - a.savedAt));
+        return;
+      }
+      const e = cursor.value as StoredAudioEntry;
+      records.push({contentId:e.contentId,item:e.item,sizeBytes:e.sizeBytes,savedAt:e.savedAt,mimeType:e.mimeType});
+      cursor.continue();
     };
     req.onerror = () => reject(req.error);
   });
