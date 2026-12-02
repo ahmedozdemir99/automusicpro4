@@ -25,13 +25,16 @@ export async function onRequestGet({env,params,request}){
     const refresh=new URL(request.url).searchParams.get("refresh")==="1";
     // A refresh searches different term batches, not the same first results repeatedly.
     const pages=refresh?[0,1,2]:[0];
-    const results=await Promise.allSettled(pages.map(async page=>{
-      const url=new URL("/api/catalog/open-music",request.url);
-      for(const [key,value] of Object.entries({categoryId,language:category.language,genre:category.genre,motif:category.motif,page:String(page)}))url.searchParams.set(key,value);
-      const upstream=await getOpenMusic({request:new Request(url.toString()),env});
-      if(!upstream.ok)throw Error("Catalog returned HTTP "+upstream.status);
-      return upstream.json();
-    }));
+    const results=[];
+    for(const page of pages){
+      try{
+        const url=new URL("/api/catalog/open-music",request.url);
+        for(const [key,value] of Object.entries({categoryId,language:category.language,genre:category.genre,motif:category.motif,page:String(page)}))url.searchParams.set(key,value);
+        const upstream=await getOpenMusic({request:new Request(url.toString()),env});
+        if(!upstream.ok)throw Error("Catalog returned HTTP "+upstream.status);
+        results.push({status:"fulfilled",value:await upstream.json()});
+      }catch(reason){results.push({status:"rejected",reason});}
+    }
     const successful=results.filter(r=>r.status==="fulfilled").map(r=>r.value);
     if(!successful.length)throw Error("All catalog searches failed");
     const unique=new Set();
