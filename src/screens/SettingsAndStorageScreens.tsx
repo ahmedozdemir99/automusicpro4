@@ -64,6 +64,40 @@ export const DownloadsScreen: React.FC = () => {
     finally { setBulkBusy(false); }
   };
   const [restoreCategory, setRestoreCategory] = useState('');
+  const [zipCursor, setZipCursor] = useState(0);
+  const [zipBusy, setZipBusy] = useState(false);
+  const backupZipPart = async () => {
+    if (zipBusy || zipCursor >= downloads.length) return;
+    setZipBusy(true);
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = new JSZip();
+      const maxBytes = 64 * 1024 * 1024;
+      let bytes = 0, next = zipCursor, count = 0, missing = 0;
+      const manifest = [];
+      while (next < downloads.length) {
+        const record = downloads[next];
+        if (count && bytes + record.sizeBytes > maxBytes) break;
+        const blob = await getOfflineAudioBlob(record.contentId);
+        if (!blob) { missing++; next++; continue; }
+        if (count && bytes + blob.size > maxBytes) break;
+        const ext = ({MP3:'mp3',AAC:'m4a',FLAC:'flac',WAV:'wav',OGG:'ogg'} as Record<string,string>)[record.item.format] || 'mp3';
+        const name = String(next + 1) + '-' + (record.item.artistName + ' - ' + record.item.title).replace(/[\\/:*?"<>|]/g,'_').slice(0,120) + '.' + ext;
+        zip.file(name, await blob.arrayBuffer());
+        manifest.push({name, item:record.item});
+        bytes += blob.size; count++; next++;
+        if (bytes >= maxBytes) break;
+      }
+      if (count) {
+        zip.file('manifest.json', JSON.stringify(manifest));
+        const output = await zip.generateAsync({type:'blob',compression:'STORE'});
+        saveFile(output, 'AutoMusicPro-' + (zipCursor + 1) + '-' + next + '.zip');
+      }
+      setZipCursor(next);
+      setBackupMessage(next + '/' + downloads.length + ' kayıt işlendi; bu parçada ' + missing + ' eksik. ZIP dosyasını İndirilenler klasöründe doğrulayın.');
+    } catch { setBackupMessage('ZIP hazırlanamadı. Boş alanı kontrol edip yeniden deneyin.'); }
+    finally { setZipBusy(false); }
+  };
   const saveFile = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -117,6 +151,9 @@ export const DownloadsScreen: React.FC = () => {
         <h2 className="font-semibold">Telefon arşivi ve kurtarma</h2>
         <p className="text-xs text-[#9B978E]">Tarayıcı arşivi Chrome sıfırlamasında silinebilir. Her kaydın yanındaki indirme düğmesiyle gerçek ses dosyasını telefonunuza yedekleyin.</p>
         <button type="button" disabled={bulkBusy || downloads.length === 0} onClick={() => void bulkBackup()} className="block rounded-lg bg-[#D4AF37] text-black px-4 py-2 text-sm disabled:opacity-40">{bulkBusy ? 'Yedekleniyor…' : 'Tüm sesleri telefon klasörüne yedekle'}</button>
+        <button type="button" disabled={zipBusy || bulkBusy || zipCursor >= downloads.length} onClick={() => void backupZipPart()} className="block rounded-lg bg-[#D4AF37] text-black px-4 py-2 text-sm disabled:opacity-40">{zipBusy ? 'ZIP hazırlanıyor…' : zipCursor === 0 ? 'Toplu ZIP yedeklemeyi başlat' : 'Sonraki ZIP parçasını indir'}</button>
+        <p className="text-xs text-[#9B978E]">ZIP ilerlemesi: {zipCursor}/{downloads.length}. Yaklaşık 64 MB'lık parçalar halinde indirilir; her parça için düğmeye basın. Tek bir büyük ses dosyası sınırı aşabilir. ZIP dosyalarını telefonunuzda açarak sesleri içe aktarabilirsiniz.</p>
+        <button type="button" disabled={zipBusy} onClick={() => setZipCursor(0)} className="text-xs text-[#D4AF37]">ZIP yedeklemeyi baştan başlat</button>
         <p className="text-xs text-[#9B978E]">Klasör erişimi destekleniyorsa dosyalar sırayla yazılır. Desteklenmiyorsa tekli indirme kullanılabilir. Yedekleme sırasında uygulamayı açık tutun.</p>
         <select className="bg-[#09090B] p-2 rounded-lg" value={restoreCategory} onChange={e => setRestoreCategory(e.target.value)}>
           <option value="">İçe aktarma kategorisi seçin</option>
