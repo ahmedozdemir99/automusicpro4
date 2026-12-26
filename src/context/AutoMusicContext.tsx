@@ -102,6 +102,18 @@ const DEFAULT_PLAYLISTS: Playlist[] = [
   },
 ];
 
+function writeJsonSafely(key: string, value: unknown): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    // QuotaExceededError, blocked storage, and serialization errors must not
+    // crash playback or the React tree. The in-memory state remains available.
+    return false;
+  }
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -331,19 +343,36 @@ export function AutoMusicProvider({ children }: { children: React.ReactNode }) {
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 3200);
   }, []);
 
-  // Persist user data
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories)); }, [categories]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.FAVORITE_TRACKS, JSON.stringify(favoriteTracks)); }, [favoriteTracks]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.FAVORITE_ARTISTS, JSON.stringify(favoriteArtistIds)); }, [favoriteArtistIds]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.FAVORITE_SURAHS, JSON.stringify(favoriteSurahNumbers)); }, [favoriteSurahNumbers]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.FAVORITE_RECITERS, JSON.stringify(favoriteReciterIds)); }, [favoriteReciterIds]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.PLAYLISTS, JSON.stringify(playlists)); }, [playlists]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.RECENTLY_PLAYED, JSON.stringify(recentlyPlayed)); }, [recentlyPlayed]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.RESUME_POINTS, JSON.stringify(resumePoints)); }, [resumePoints]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.DOWNLOAD_SETTINGS, JSON.stringify(downloadSettings)); }, [downloadSettings]);
-  useEffect(() => { localStorage.setItem(`${STORAGE_KEYS.EQ_SETTINGS}:dsp-v2`, JSON.stringify(eqSettings)); }, [eqSettings]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.SELECTED_RECITER, JSON.stringify(selectedReciterId)); }, [selectedReciterId]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.LOADED_CATALOG, JSON.stringify(catalogTracksByCategory)); }, [catalogTracksByCategory]);
+  // Persist user data without allowing browser storage failures to crash the app.
+  const storageWarningShownRef = useRef(false);
+  useEffect(() => {
+    const entries: Array<[string, unknown]> = [
+      [STORAGE_KEYS.CATEGORIES, categories],
+      [STORAGE_KEYS.FAVORITE_TRACKS, favoriteTracks],
+      [STORAGE_KEYS.FAVORITE_ARTISTS, favoriteArtistIds],
+      [STORAGE_KEYS.FAVORITE_SURAHS, favoriteSurahNumbers],
+      [STORAGE_KEYS.FAVORITE_RECITERS, favoriteReciterIds],
+      [STORAGE_KEYS.PLAYLISTS, playlists],
+      [STORAGE_KEYS.RECENTLY_PLAYED, recentlyPlayed],
+      [STORAGE_KEYS.RESUME_POINTS, resumePoints],
+      [STORAGE_KEYS.DOWNLOAD_SETTINGS, downloadSettings],
+      [`${STORAGE_KEYS.EQ_SETTINGS}:dsp-v2`, eqSettings],
+      [STORAGE_KEYS.SELECTED_RECITER, selectedReciterId],
+      [STORAGE_KEYS.LOADED_CATALOG, catalogTracksByCategory],
+    ];
+    const allSaved = entries.every(([key, value]) => writeJsonSafely(key, value));
+    if (!allSaved && !storageWarningShownRef.current) {
+      storageWarningShownRef.current = true;
+      showToast('Cihaz depolaması dolu veya kısıtlı. Değişiklikler bu oturumda korunuyor; kalıcı kayıt için yer açın.');
+    } else if (allSaved) {
+      storageWarningShownRef.current = false;
+    }
+  }, [
+    categories, favoriteTracks, favoriteArtistIds, favoriteSurahNumbers,
+    favoriteReciterIds, playlists, recentlyPlayed, resumePoints,
+    downloadSettings, eqSettings, selectedReciterId, catalogTracksByCategory,
+    showToast,
+  ]);
 
   // Initial load: Provider status + SQLite DB Categories & Curated Playlists + IndexedDB offline archive records
   const refreshStorageStats = useCallback(async () => {
