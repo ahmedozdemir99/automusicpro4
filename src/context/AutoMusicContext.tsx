@@ -360,7 +360,8 @@ export function AutoMusicProvider({ children }: { children: React.ReactNode }) {
       [STORAGE_KEYS.SELECTED_RECITER, selectedReciterId],
       [STORAGE_KEYS.LOADED_CATALOG, catalogTracksByCategory],
     ];
-    const allSaved = entries.every(([key, value]) => writeJsonSafely(key, value));
+    const saveResults = entries.map(([key, value]) => writeJsonSafely(key, value));
+    const allSaved = saveResults.every(Boolean);
     if (!allSaved && !storageWarningShownRef.current) {
       storageWarningShownRef.current = true;
       showToast('Cihaz depolaması dolu veya kısıtlı. Değişiklikler bu oturumda korunuyor; kalıcı kayıt için yer açın.');
