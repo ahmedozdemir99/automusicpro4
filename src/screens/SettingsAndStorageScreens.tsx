@@ -17,6 +17,7 @@ import { useAutoMusic } from '../context/AutoMusicContext';
 import { EQ_FREQUENCIES, EQ_PRESETS } from '../services/audioEngine';
 import { getOfflineAudioBlob, saveOfflineAudio, hasOfflineAudio, formatBytesGb } from '../services/offlineDb';
 import { EqPresetId } from '../types/media';
+import { buildAutoMusicBridgeEnvelope } from '../services/bridgeExport';
 
 // ============================================================
 // Screen 14: İndirilenler
@@ -170,6 +171,15 @@ export const DownloadsScreen: React.FC = () => {
           for (let i=0;i<localStorage.length;i++) { const k=localStorage.key(i); if(k && k.startsWith('amp_')) data[k]=localStorage.getItem(k) || ''; }
           saveFile(new Blob([JSON.stringify({version:1,data})], {type:'application/json'}), 'AutoMusicPro-yedek.json');
         }}>Çalma listeleri ve ayarları yedekle (JSON)</button>
+        <button type="button" className="block rounded-lg border border-[#D4AF37]/50 px-4 py-2 text-sm text-[#D4AF37]" onClick={() => {
+          try {
+            const envelope = buildAutoMusicBridgeEnvelope(localStorage);
+            saveFile(new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' }), 'AutoMusicPro-Dijital-Evren-Aktarim-v1.json');
+            setBackupMessage(envelope.records.length + ' kayıt Dijital Evren aktarım biçiminde hazırlandı.');
+          } catch (error) {
+            setBackupMessage(error instanceof Error ? error.message : 'Aktarım dosyası oluşturulamadı.');
+          }
+        }}>Dijital Evren'e güvenli aktarım dosyası oluştur (v1)</button>
         <label className="block text-sm text-[#D4AF37]">
           ZIP ses yedeklerini topluca geri yükle
           <input className="block mt-2 text-xs" type="file" multiple accept=".zip,application/zip" onChange={async e => {
