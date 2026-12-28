@@ -263,6 +263,30 @@ export const HomeScreen: React.FC = () => {
         </section>
       )}
 
+      {/* External curated playlist — Spotify search and bulk-import file */}
+      <section className="rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#17150F] to-[#111115] p-5 sm:p-6 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/20 flex items-center justify-center shrink-0">
+            <ListMusic className="w-5 h-5 text-[#D4AF37]" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-[#D4AF37]">55 PARÇALIK ÖZEL SEÇKİ</p>
+            <h2 className="text-lg font-semibold text-[#F5F2EB]">Doğu ve Mistik Ezgiler</h2>
+            <p className="text-xs text-[#9B978E]">Arap · Lübnan · Balkan · Özbek · Neşid · Enstrümantal</p>
+          </div>
+        </div>
+        <p className="text-sm text-[#B7B2A8] leading-relaxed">Fairuz, Mevlan Kurtishi, Azzamchik ve diğer sanatçılardan tek listelik keşif seçkisi.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <a href="https://open.spotify.com/search/Do%C4%9Fu%20ve%20Mistik%20Ezgiler/playlists" target="_blank" rel="noreferrer" className="h-10 px-4 rounded-xl bg-[#1DB954] hover:bg-[#1ed760] text-[#07130A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            Spotify'de çalma listelerini ara
+          </a>
+          <a href="/playlists/dogu-ve-mistik-ezgiler.txt" download="Dogu-ve-Mistik-Ezgiler.txt" className="h-10 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[#F5F2EB] text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors">
+            55 parçayı toplu aktarım için indir
+          </a>
+        </div>
+        <p className="text-[11px] text-[#817D74]">Not: Spotify hesabında bu isimle bir liste henüz oluşturulmuş değil. İndirme dosyası, parçaları Soundiiz gibi toplu aktarım araçlarıyla tek seferde Spotify listene eklemek içindir.</p>
+      </section>
+
       {/* Quran Quick Highlights & Personal Playlists Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <section className="lg:col-span-7 space-y-4">
